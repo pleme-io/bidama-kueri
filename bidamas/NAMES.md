@@ -14,8 +14,6 @@ Every bidama and level in this repository has a row here, carried from pleme-io/
 |---|---|---|---|
 | `kueri` | `col_names` | `kueri::names_of` | 0.1.2 |
 | `kueri` | `key_names` | `kueri::names_of` | 0.1.2 |
-| `kueri` | `refusal_kind` | `kyohi::kind` | 0.1.2 |
-| `kueri` | `refusal_why` | `kyohi::why` | 0.1.2 |
 
 ## The ledger
 
