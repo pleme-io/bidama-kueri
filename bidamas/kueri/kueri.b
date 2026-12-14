@@ -3183,7 +3183,7 @@ test "a duckdb-only construct in a :portable model is refused, and q_check throw
     e
   end
   assert thrown.kind == :kueri_reach
-  assert thrown.message == blue::join(map(kyohi::why, refusals(held)), "; ")
+  assert thrown.message == blue::join(map(second, refusals(held)), "; ")
   rendered = begin
     render(held, :duckdb)
   rescue e
@@ -3437,7 +3437,7 @@ test "the renderer holds the floor on its own: no door leads a duckdb form into 
   end
   assert floor.kind == first(first(dialect_refusals(m, :core)))
   assert floor.message ==
-    blue::join(map(kyohi::why, dialect_refusals(m, :core)), "; ")
+    blue::join(map(second, dialect_refusals(m, :core)), "; ")
   assert error?(
     begin
       render(m, :core)
