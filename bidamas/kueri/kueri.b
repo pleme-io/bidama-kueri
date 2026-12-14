@@ -85,8 +85,8 @@ NOT CHECKED at M0: column TYPES and nullability (M1 binds each model against
 DuckDB with DESCRIBE rather than re-deriving DuckDB's type rules), a float
 SUM's order sensitivity (it needs types, then fsum), and whether a raw node's
 SQL returns the columns it declares or is deterministic: raw is trusted.
-`refusals` returns violations as data ([kind, why], read with kyohi::kind
-and kyohi::why); `check` throws them.
+`refusals` returns violations as data ([kind, why], read with first
+and second); `check` throws them.
 
 ## Around the query
 
@@ -150,12 +150,7 @@ legacy_names("0.1.1", "q")
 
 legacy_names(
   "0.1.2",
-  [
-    ["col_names", "kueri::names_of", ""],
-    ["key_names", "kueri::names_of", ""],
-    %w[refusal_kind kyohi::kind],
-    %w[refusal_why kyohi::why]
-  ]
+  [["col_names", "kueri::names_of", ""], ["key_names", "kueri::names_of", ""]]
 )
 
 # ── names and literals ─────────────────────────────────────────────────────
@@ -1257,7 +1252,7 @@ end
 # ── refusals ───────────────────────────────────────────────────────────────
 
 def refusal_kinds(model)
-  map((r) -> kyohi::kind(r), refusals(model))
+  map((r) -> first(r), refusals(model))
 end
 
 def unknown_refusals(names, cols, where)
@@ -3440,7 +3435,7 @@ test "the renderer holds the floor on its own: no door leads a duckdb form into 
   rescue e
     e
   end
-  assert floor.kind == kyohi::kind(first(dialect_refusals(m, :core)))
+  assert floor.kind == first(first(dialect_refusals(m, :core)))
   assert floor.message ==
     blue::join(map(kyohi::why, dialect_refusals(m, :core)), "; ")
   assert error?(
