@@ -11,7 +11,7 @@ SQL is the escape hatch, `q_raw`, and it must declare the columns it returns.
 ## The model
 
   relations    q_source(opts: delimited or JSON Lines)  q_values(opts: literal
-               rows)  q_ref(x)  q_raw(opts)  q_model(opts)
+               rows)  q_ref(x)  q_raw(opts)  q_dataset(opts)
   stages       q_select(+ q_as)  q_derive  q_explode  q_filter  q_group(+
                q_agg, q_agg_where)  q_join  q_left_join  q_asof_left_join
                q_sort(+ q_desc)  q_limit
@@ -985,11 +985,11 @@ end
 # ── models and stages ──────────────────────────────────────────────────────
 
 @doc """
-model: A model is one SELECT with a name. opts: name, from, pipeline, posture,
+dataset: A dataset is one SELECT with a name, the node kueri renders. opts: name, from, pipeline, posture,
 contract (q_col list), materialize (:parquet, :csv, :table or :view;
 optional).
 """
-def model(opts)
+def dataset(opts)
   m = blue::get(opts, :materialize)
   if contains([nil, :parquet, :csv, :table, :view], m) == false
     raise(:kueri_shape, "materialize is :parquet, :csv, :table or :view")
@@ -2812,7 +2812,7 @@ it holds at [:portable, :locked].
 def example_leverage()
   without = filtered(q_max(:keep_mean), eq(:enforcement, 0))
   full = filtered(q_max(:keep_mean), eq(:enforcement, 1))
-  model(
+  dataset(
     {
       name: :leverage,
       from: example_horizons,
@@ -2882,7 +2882,7 @@ example_tipping: Worked example: the lowest enforcement at which a horizon keeps
 bimodal (replicates more than 0.5 apart).
 """
 def example_tipping()
-  model(
+  dataset(
     {
       name: :tipping,
       from: example_curve_keep,
@@ -2932,7 +2932,7 @@ test "the node builders the named words share"
 end
 
 test "an empty pipeline is SELECT * from its relation, in both dialects, and holds"
-  m = model({name: :everything, from: example_horizons})
+  m = dataset({name: :everything, from: example_horizons})
   assert render(m, :duckdb) == join_lines(["SELECT *", "FROM horizons"])
   assert render(m, :core) == join_lines(["SELECT *", "FROM horizons"])
   assert is_empty(refusals(m)) == true
@@ -2943,12 +2943,12 @@ test "an empty pipeline is SELECT * from its relation, in both dialects, and hol
   raw = kueri::raw(
     {name: :one, sql: "SELECT 1 AS x", columns: [col(:x, :integer)]}
   )
-  assert is_empty(deps(model({name: :r, from: raw}))) == true
-  assert is_empty(closure(model({name: :r, from: raw}))) == true
+  assert is_empty(deps(dataset({name: :r, from: raw}))) == true
+  assert is_empty(closure(dataset({name: :r, from: raw}))) == true
 end
 
 test "the dialects differ only where a construct does: a neutral model renders the same bytes"
-  m = model(
+  m = dataset(
     {
       name: :recent,
       from: example_horizons,
@@ -2968,7 +2968,7 @@ test "the dialects differ only where a construct does: a neutral model renders t
     derive(:gap, sub(:keep_mean, :keep_sd))
   ]
   b = [select(%i[rounds_together gap]), sort([desc(:gap)]), limit(3)]
-  base = model({name: :recent, from: example_horizons})
+  base = dataset({name: :recent, from: example_horizons})
   assert render(then(then(base, a), b), :duckdb) ==
     render(then(base, concat_lists(a, b)), :duckdb)
   assert render(then(base, concat_lists(a, b)), :duckdb) == render(m, :duckdb)
@@ -3044,7 +3044,7 @@ test "tipping renders a join, count(*) FILTER against a CASE that counts a 1, an
 end
 
 test "a long pipeline folds into the fewest SELECTs: QUALIFY saves DuckDB a pass that core spends as a WHERE"
-  m = model(
+  m = dataset(
     {
       name: :widest,
       from: example_curve_keep,
@@ -3173,7 +3173,7 @@ test "a duckdb-only construct in a :portable model is refused, and q_check throw
   )
   names = filtered(string_agg(:game, ","), gt(:score, 0.5))
   stages = [group([:rounds], [agg(:games, ordered(names, [:game]))])]
-  held = model(
+  held = dataset(
     {name: :names, from: plays, posture: [:portable], pipeline: stages}
   )
   assert refusal_kinds(held) == [:kueri_reach]
@@ -3206,7 +3206,7 @@ test "a duckdb-only construct in a :portable model is refused, and q_check throw
   ) == true
   # The control: the same stages at :duckdb reach hold, so the posture was the
   # whole of the refusal.
-  free = model(
+  free = dataset(
     {name: :names, from: plays, posture: [:duckdb], pipeline: stages}
   )
   assert is_empty(refusals(free)) == true
@@ -3233,7 +3233,7 @@ test "a locked model refuses what would make its output depend on luck"
       columns: [col(:game, :varchar), col(:score, :double)]
     }
   )
-  unordered = model(
+  unordered = dataset(
     {
       name: :names,
       from: src,
@@ -3243,7 +3243,7 @@ test "a locked model refuses what would make its output depend on luck"
     }
   )
   assert refusal_kinds(unordered) == [:kueri_locked]
-  ordered = model(
+  ordered = dataset(
     {
       name: :names,
       from: src,
@@ -3266,7 +3266,7 @@ test "a locked model refuses what would make its output depend on luck"
         "ORDER BY ALL"
       ]
     )
-  no_contract = model(
+  no_contract = dataset(
     {
       name: :top,
       from: src,
@@ -3275,7 +3275,7 @@ test "a locked model refuses what would make its output depend on luck"
     }
   )
   assert refusal_kinds(no_contract) == [:kueri_locked]
-  lucky = model(
+  lucky = dataset(
     {
       name: :top,
       from: src,
@@ -3294,7 +3294,7 @@ test "a locked model refuses what would make its output depend on luck"
   ) == true
   # The control: a sort right before the limit, and the order is completed
   # with the rest of the contract so ties cannot fall either way.
-  top = model(
+  top = dataset(
     {
       name: :top,
       from: src,
@@ -3316,12 +3316,12 @@ test "a locked model refuses what would make its output depend on luck"
     )
   # :loose asks for none of it.
   assert is_empty(
-    refusals(model({name: :top, from: src, pipeline: [limit(1)]}))
+    refusals(dataset({name: :top, from: src, pipeline: [limit(1)]}))
   ) == true
 end
 
 test "a declared contract is checked at any rigor, and a wrong one throws"
-  wrong = model(
+  wrong = dataset(
     {
       name: :w,
       from: example_horizons,
@@ -3337,7 +3337,7 @@ test "a declared contract is checked at any rigor, and a wrong one throws"
       e
     end
   ) == true
-  right = model(
+  right = dataset(
     {
       name: :w,
       from: example_horizons,
@@ -3347,20 +3347,20 @@ test "a declared contract is checked at any rigor, and a wrong one throws"
   )
   assert is_empty(refusals(right)) == true
   # A model downstream sees the contract as its input schema.
-  down = model({name: :d, from: right, pipeline: [q_filter(gt(:keep_sd, 0))]})
+  down = dataset({name: :d, from: right, pipeline: [q_filter(gt(:keep_sd, 0))]})
   assert refusal_kinds(down) == [:kueri_shape]
 end
 
 test "shape: unknown columns, a stray aggregate, a plain column in a group, and a discarded sort"
   h = example_horizons
   assert refusal_kinds(
-    model({name: :a, from: h, pipeline: [q_filter(gt(:nope, 1))]})
+    dataset({name: :a, from: h, pipeline: [q_filter(gt(:nope, 1))]})
   ) == [:kueri_shape]
   assert refusal_kinds(
-    model({name: :b, from: h, pipeline: [derive(:m, q_max(:keep_mean))]})
+    dataset({name: :b, from: h, pipeline: [derive(:m, q_max(:keep_mean))]})
   ) == [:kueri_shape]
   assert refusal_kinds(
-    model(
+    dataset(
       {
         name: :c,
         from: h,
@@ -3374,7 +3374,7 @@ test "shape: unknown columns, a stray aggregate, a plain column in a group, and 
     )
   ) == [:kueri_shape]
   assert refusal_kinds(
-    model(
+    dataset(
       {
         name: :d,
         from: h,
@@ -3383,7 +3383,7 @@ test "shape: unknown columns, a stray aggregate, a plain column in a group, and 
     )
   ) == [:kueri_shape]
   assert refusal_kinds(
-    model(
+    dataset(
       {
         name: :e,
         from: h,
@@ -3394,12 +3394,12 @@ test "shape: unknown columns, a stray aggregate, a plain column in a group, and 
     )
   ) == [:kueri_shape]
   assert refusal_kinds(
-    model({name: :f, from: h, pipeline: [q_join(h, [:rounds_together])]})
+    dataset({name: :f, from: h, pipeline: [q_join(h, [:rounds_together])]})
   ) == [:kueri_shape]
   # The control: the same stages, well formed, hold.
   assert is_empty(
     refusals(
-      model(
+      dataset(
         {
           name: :g,
           from: h,
@@ -3411,7 +3411,7 @@ test "shape: unknown columns, a stray aggregate, a plain column in a group, and 
 end
 
 test "the renderer holds the floor on its own: no door leads a duckdb form into core"
-  m = model(
+  m = dataset(
     {
       name: :names,
       from: example_horizons,
@@ -3459,7 +3459,7 @@ test "the renderer holds the floor on its own: no door leads a duckdb form into 
       e
     end
   ) == true
-  raw = model(
+  raw = dataset(
     {
       name: :r,
       from: kueri::raw(
@@ -3521,14 +3521,14 @@ test "malformed nodes are refused where they are built"
   ) == true
   assert error?(
     begin
-      model({name: :m, from: example_horizons, posture: [:strict]})
+      dataset({name: :m, from: example_horizons, posture: [:strict]})
     rescue e
       e
     end
   ) == true
   assert error?(
     begin
-      model({name: :m, from: example_horizons, posture: %i[portable duckdb]})
+      dataset({name: :m, from: example_horizons, posture: %i[portable duckdb]})
     rescue e
       e
     end
@@ -3560,7 +3560,7 @@ end
 test "refs are the DAG: direct deps, and a closure with every upstream before its readers"
   assert deps(example_leverage) == ["horizons"]
   assert deps(example_tipping) == %w[curve_keep curve_cells]
-  summary = model(
+  summary = dataset(
     {
       name: :summary,
       from: example_tipping,
@@ -3582,7 +3582,7 @@ test "a raw node is the escape hatch: its own CTE, its declared columns, and :du
       columns: [col(:seed, :bigint)]
     }
   )
-  m = model(
+  m = dataset(
     {
       name: :evens,
       from: raw,
@@ -3612,7 +3612,7 @@ test "a raw node is the escape hatch: its own CTE, its declared columns, and :du
     }
   )
   assert is_empty(
-    refusals(model({name: :v, from: vouched, posture: [:portable]}))
+    refusals(dataset({name: :v, from: vouched, posture: [:portable]}))
   ) == true
 end
 
@@ -3846,7 +3846,7 @@ test "JSON Lines and literal rows load with declared types, and struct fields an
     )
   # One row per refusing rule: the refused record's two rules; the admitted
   # records' refusal is NULL, so they explode into no rows.
-  rules = model(
+  rules = dataset(
     {
       name: :rules,
       from: recs,
@@ -3876,7 +3876,7 @@ test "JSON Lines and literal rows load with declared types, and struct fields an
     [["item-1", 1, "quality_ok"], ["item-1", 1, "uses_left"]]
   # A link's fields; a payload key absent from a line is NULL, and 10 loads as
   # the DOUBLE its column declares.
-  links = model(
+  links = dataset(
     {
       name: :ls,
       from: recs,
@@ -3894,7 +3894,7 @@ test "JSON Lines and literal rows load with declared types, and struct fields an
   )
   assert example_run(links, %i[entity link_id link_kind]) ==
     [%w[item-1 B-7 batch]]
-  values = model(
+  values = dataset(
     {
       name: :vs,
       from: recs,
@@ -3925,7 +3925,7 @@ test "JSON Lines and literal rows load with declared types, and struct fields an
         ") AS t(kind, weight)"
       ]
     )
-  weighed = model(
+  weighed = dataset(
     {
       name: :w,
       from: recs,
@@ -3940,7 +3940,9 @@ test "JSON Lines and literal rows load with declared types, and struct fields an
     [["item-1", "guard", 2]]
   none = kueri::values({name: :none, columns: [col(:kind, :varchar)], rows: []})
   assert example_run(
-    model({name: :n, from: none, pipeline: [group([], [agg(:n, count_all)])]}),
+    dataset(
+      {name: :n, from: none, pipeline: [group([], [agg(:n, count_all)])]}
+    ),
     [:n]
   ) == [[0]]
   # Controls: a value that is not its column's type fails the load, loudly,
@@ -3984,7 +3986,7 @@ test "JSON Lines and literal rows load with declared types, and struct fields an
   assert error?(
     begin
       render_query(
-        model(
+        dataset(
           {
             name: :f,
             from: recs,
@@ -4054,7 +4056,7 @@ example_intervals: Each step's interval: until the entity's next step, or `now` 
 is the last; the phase before it (or "start"); open or closed.
 """
 def example_intervals()
-  model(
+  dataset(
     {
       name: :intervals,
       from: example_steps,
@@ -4136,7 +4138,7 @@ test "lead, lag, coalesce, a conditional, null tests and an asof join: rendered 
       ]
     }
   )
-  asof = model(
+  asof = dataset(
     {
       name: :asof,
       from: probes,
@@ -4245,7 +4247,7 @@ end
 
 test "a model carries its columns, so a model built on it (plain or composed) sees exactly them, without re-walking"
   base = example_steps
-  a = model(
+  a = dataset(
     {
       name: :ka,
       from: base,
@@ -4254,7 +4256,7 @@ test "a model carries its columns, so a model built on it (plain or composed) se
     }
   )
   # The empty case: a model with no stages carries its relation's columns.
-  bare = model({name: :kbare, from: base, materialize: :view})
+  bare = dataset({name: :kbare, from: base, materialize: :view})
   assert blue::get(bare, :known) == %w[entity seq time phase]
   # The identity: what it carries is what its walk infers.
   assert blue::get(a, :known) == output(a)
@@ -4263,14 +4265,14 @@ test "a model carries its columns, so a model built on it (plain or composed) se
   # built on the composed one reads them (and refuses a column it dropped).
   c = then(a, [select(%i[entity next_time])])
   assert blue::get(c, :known) == %w[entity next_time]
-  over = model(
+  over = dataset(
     {name: :kc, from: c, pipeline: [select([:next_time])], materialize: :view}
   )
   assert output(over) == ["next_time"]
   assert error?(
     begin
       check(
-        model(
+        dataset(
           {name: :kd, from: c, pipeline: [select([:phase])], materialize: :view}
         )
       )
@@ -4281,7 +4283,7 @@ test "a model carries its columns, so a model built on it (plain or composed) se
 end
 
 def lj_model(from, stage)
-  model({name: :lj, from:, pipeline: [stage]})
+  dataset({name: :lj, from:, pipeline: [stage]})
 end
 
 test "left_join builds a left join node on a source or model, with its keys as text"
