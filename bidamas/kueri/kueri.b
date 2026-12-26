@@ -988,6 +988,8 @@ end
 dataset: A dataset is one SELECT with a name, the node kueri renders. opts: name, from, pipeline, posture,
 contract (q_col list), materialize (:parquet, :csv, :table or :view;
 optional).
+
+    render(dataset({name: :all, from: example_horizons}), :duckdb) #=> "SELECT *\nFROM horizons"
 """
 def dataset(opts)
   m = blue::get(opts, :materialize)
